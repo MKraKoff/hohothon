@@ -1,0 +1,15 @@
+# What `gcloud run deploy --source .` must not upload. Keys stay on this machine;
+# the deployed key is set as an environment variable on the service.
+.env
+.env.*
+!.env.example
+*.pem
+
+.git/
+node_modules/
+.next/
+.e2e/
+.vscode/
+docs/zrodla/
+*.log
+.DS_Store
