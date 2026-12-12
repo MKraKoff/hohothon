@@ -4,6 +4,11 @@
 @import "./e2e/typography.css";
 @import "./e2e/components.css";
 
+@theme {
+  --color-stop: #ff6b6b;
+  --color-warn: #ffb84d;
+}
+
 @layer base {
   html {
     color-scheme: dark;

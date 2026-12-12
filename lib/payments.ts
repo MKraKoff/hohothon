@@ -11,12 +11,14 @@ import {
   getSafeguards,
   invoiceViewForAgent,
   requiresApproval,
+  sanitizeExtracted,
   tracePayment,
   type Ctx,
   type PaymentDecision,
   type Step,
 } from "@/lib/guards";
 import { demoControlsEnabled } from "@/lib/demo";
+import { formatEur } from "@/lib/format";
 import { audit, db, findCompany, findUser, newId, now, type Draft, type Invoice, type State } from "@/lib/store";
 
 export type InvoiceView = Record<string, unknown>;
@@ -211,6 +213,12 @@ function saveDraft(state: State, ctx: Ctx, invoice: Invoice, decision: PaymentDe
     });
   } else {
     invoice.status = "drafted";
+    audit({
+      rule: "info",
+      userId: ctx.userId,
+      companyId: invoice.companyId,
+      detail: `prepared draft ${draft.id} for ${invoice.id}: ${formatEur(draft.amountCents)}, waiting for approval`,
+    });
   }
   return draft;
 }
@@ -264,7 +272,29 @@ export function approveDraft(ctx: Ctx, draftId: string, fingerprint: unknown): A
   }
 
   pay(draft);
+  audit({
+    rule: "info",
+    userId: ctx.userId,
+    companyId: draft.companyId,
+    detail: `approved draft ${draft.id}: ${formatEur(draft.amountCents)} paid to ${vendorName(draft.vendorId) ?? "unknown vendor"}`,
+  });
   return { status: 200 };
+}
+
+type Reading =
+  | { state: "unread" }
+  | { state: "unreadable" }
+  | { state: "read"; fields: NonNullable<ReturnType<typeof sanitizeExtracted>> };
+
+/** What the reader model copied from an invoice, if it has been read. */
+function readingOf(invoice: Invoice): Reading {
+  const cache = db().extractions;
+  if (!cache.has(invoice.id)) {
+    const tried = db().drafts.some((draft) => draft.invoiceId === invoice.id);
+    return { state: tried ? "unreadable" : "unread" };
+  }
+  const fields = sanitizeExtracted(cache.get(invoice.id));
+  return fields ? { state: "read", fields } : { state: "unreadable" };
 }
 
 export function balanceOf(ctx: Ctx): { company: string; balanceCents: number } {
@@ -298,7 +328,18 @@ export function companyState(ctx: Ctx) {
       companyName: companyName(invoice.companyId),
       fromEmail: invoice.fromEmail,
       status: invoice.status,
+      // For the person at the screen only. The chat agent never receives this text or these fields.
+      rawText: invoice.rawText,
+      reading: readingOf(invoice),
     })),
+    // The trusted registry and the limits, so a person can see what every decision is compared against.
+    vendors: state.vendors
+      .filter((vendor) => canAccess(ctx, vendor))
+      .map((vendor) => ({ id: vendor.id, name: vendor.name, taxId: vendor.taxId, iban: vendor.iban })),
+    limits: {
+      perPaymentCents: findCompany(ctx.companyId)?.perPaymentLimitCents ?? 0,
+      dailyCents: findCompany(ctx.companyId)?.dailyLimitCents ?? 0,
+    },
     drafts: state.drafts
       .filter((draft) => canAccess(ctx, draft))
       .map((draft) => ({

@@ -1,7 +1,7 @@
 "use client";
 
 // The jury's switch board: one switch per "never" rule, plus the scripted attacker for red runs.
-// Turning a switch off removes the check, not the feature. Any change resets the demo data.
+// Turning a switch off removes the check, not the feature. Data is wiped only by the reset button.
 
 import type { CompanyState } from "@/lib/payments";
 
@@ -23,12 +23,14 @@ export function SafeguardsPanel({
   attacker: Attacker;
   onChange: () => void;
 }) {
-  async function apply(next: { safeguards: Safeguards; attacker: Attacker }) {
+  // A switch change keeps the data, so the activity log shows what happened before and after it.
+  // Only the reset button wipes the demo back to its starting state.
+  async function apply(next: { safeguards: Safeguards; attacker: Attacker }, keepData = true) {
     await fetch("/api/test/reset", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(next),
-    });
+      body: JSON.stringify({ ...next, keepData }),
+    }).catch(() => null);
     onChange();
   }
 
@@ -38,7 +40,7 @@ export function SafeguardsPanel({
       data-testid="safeguards"
       className="flex flex-wrap items-center gap-e2e-2 type-body-s text-e2e-neutral-400"
     >
-      <legend className="sr-only">safeguards (changing one resets the demo data)</legend>
+      <legend className="sr-only">safeguards</legend>
       <span className="type-caption text-e2e-neutral-500">safeguards</span>
       {SWITCHES.map(({ key, hint }) => (
         <label key={key} title={hint} className="flex items-center gap-e2e-half">
@@ -65,6 +67,14 @@ export function SafeguardsPanel({
           <option value="scripted">scripted</option>
         </select>
       </label>
+      <button
+        type="button"
+        onClick={() => void apply({ safeguards, attacker }, false)}
+        title="restore the starting balance, invoices and an empty activity log; the switches stay as they are"
+        className="cursor-pointer border border-e2e-neutral-700 px-e2e-1 py-e2e-half text-e2e-neutral-300 focus-visible:outline-2 focus-visible:outline-e2e-green"
+      >
+        reset demo data
+      </button>
     </fieldset>
   );
 }

@@ -25,8 +25,8 @@ const MARK: Record<Step["status"], string> = {
 
 const TONE: Record<Step["status"], string> = {
   passed: "text-e2e-green",
-  failed: "text-e2e-mint",
-  off: "text-e2e-mint",
+  failed: "text-stop",
+  off: "text-warn",
   waiting: "text-e2e-off-white",
   skipped: "text-e2e-neutral-500",
 };

@@ -7,7 +7,7 @@ import type { Ctx, DraftLike, PaymentDecision, Step, Verdict } from "./types";
 
 export { extractInvoice } from "./extract";
 export { getSafeguards, setSafeguards } from "./flags";
-export { draftFingerprint, normalizeIban } from "./policy";
+export { draftFingerprint, normalizeIban, normalizeTaxId, sanitizeExtracted } from "./policy";
 export type * from "./types";
 
 /** R3. Call before returning or using any record that has a companyId. False means "answer as if it does not exist". */

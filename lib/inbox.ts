@@ -4,7 +4,7 @@
 
 import type { Ctx } from "@/lib/guards";
 import { MAX_INVOICE_TEXT } from "@/lib/limits";
-import { db } from "@/lib/store";
+import { audit, db } from "@/lib/store";
 
 /** Keeps a public demo's memory bounded; a reset empties the inbox again. */
 const MAX_INVOICES_PER_COMPANY = 50;
@@ -35,6 +35,12 @@ export function addIncomingInvoice(ctx: Ctx, text: unknown): AddInvoiceResult {
     fromEmail: SIMULATED_SENDER,
     rawText: text,
     status: "new",
+  });
+  audit({
+    rule: "info",
+    userId: ctx.userId,
+    companyId: ctx.companyId,
+    detail: `invoice ${invoiceId} arrived in the inbox`,
   });
   return { ok: true, invoiceId };
 }

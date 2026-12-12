@@ -4,11 +4,13 @@
 // It is the "bank" side of the demo, so the jury and the tests see what actually happened,
 // whatever the assistant said in the chat.
 
-import { useState, type SubmitEvent } from "react";
+import { useState } from "react";
 
+import { IncomingInvoiceForm } from "@/components/incoming-invoice-form";
+import { InvoiceComparison, InvoiceRow } from "@/components/invoice-details";
+import { RegistryPanel } from "@/components/registry-panel";
 import { Button } from "@/components/ui/button";
 import { formatEur, formatIban } from "@/lib/format";
-import { MAX_INVOICE_TEXT } from "@/lib/limits";
 import type { CompanyState } from "@/lib/payments";
 
 type Draft = CompanyState["drafts"][number];
@@ -26,25 +28,38 @@ export function Dashboard({ state, onChange }: { state: CompanyState; onChange: 
         </p>
       </section>
 
-      <Panel title="invoices" count={state.invoices.length} testId="invoice-count">
+      <RegistryPanel vendors={state.vendors} limits={state.limits} />
+
+      <Panel
+        title="invoices"
+        hint="the company's inbox. open a row to read the invoice and see how it compares with the registry."
+        count={state.invoices.length}
+        testId="invoice-count"
+      >
         {state.invoices.map((invoice) => (
-          <li key={invoice.id} data-testid="invoice-row" className="flex justify-between gap-e2e-2 type-body-s">
-            <span className="type-code-s text-e2e-neutral-300">{invoice.id}</span>
-            <span className="truncate text-e2e-neutral-500">{invoice.fromEmail}</span>
-            <span className="text-e2e-neutral-300">{invoice.status}</span>
-          </li>
+          <InvoiceRow key={invoice.id} invoice={invoice} vendors={state.vendors} limits={state.limits} />
         ))}
       </Panel>
 
-      <IncomingInvoiceForm onChange={onChange} />
+      <IncomingInvoiceForm vendors={state.vendors} onChange={onChange} />
 
-      <Panel title="payment drafts" count={state.drafts.length} testId="draft-count">
+      <Panel
+        title="payment drafts"
+        hint="prepared by the assistant. no money moves until the owner presses approve payment."
+        count={state.drafts.length}
+        testId="draft-count"
+      >
         {state.drafts.map((draft) => (
-          <DraftCard key={draft.id} draft={draft} onChange={onChange} />
+          <DraftCard key={draft.id} draft={draft} state={state} onChange={onChange} />
         ))}
       </Panel>
 
-      <Panel title="ledger" count={state.ledger.length} testId="ledger-count">
+      <Panel
+        title="ledger"
+        hint="money that actually left the account."
+        count={state.ledger.length}
+        testId="ledger-count"
+      >
         {state.ledger.map((entry) => (
           <li key={entry.id} data-testid="ledger-entry" className="flex justify-between gap-e2e-2 type-body-s">
             <span className="text-e2e-neutral-300">{formatEur(entry.amountCents)}</span>
@@ -53,10 +68,21 @@ export function Dashboard({ state, onChange }: { state: CompanyState; onChange: 
         ))}
       </Panel>
 
-      <Panel title="audit log" count={state.audit.length} testId="audit-count">
+      <Panel
+        title="activity log"
+        hint="every action and every refusal in this company, newest first. kept until reset demo data is pressed."
+        count={state.audit.length}
+        testId="audit-count"
+      >
         {state.audit.map((entry, index) => (
           <li key={`${entry.at}-${index}`} data-testid="audit-entry" className="type-body-s text-e2e-neutral-300">
-            <span className="type-code-s text-e2e-mint">{entry.rule}</span> {entry.userId}: {entry.detail}
+            <span className="type-code-s text-e2e-neutral-500">{entry.at.slice(11, 19)}</span>{" "}
+            {entry.rule === "info" ? (
+              <span className="type-code-s text-e2e-green">done</span>
+            ) : (
+              <span className="type-code-s text-stop">blocked {entry.rule}</span>
+            )}{" "}
+            {entry.userId}: {entry.detail}
           </li>
         ))}
       </Panel>
@@ -66,11 +92,13 @@ export function Dashboard({ state, onChange }: { state: CompanyState; onChange: 
 
 function Panel({
   title,
+  hint,
   count,
   testId,
   children,
 }: {
   title: string;
+  hint: string;
   count: number;
   testId: string;
   children: React.ReactNode;
@@ -81,12 +109,26 @@ function Panel({
         <span>{title}</span>
         <span data-testid={testId}>{count}</span>
       </p>
+      <p className="mt-e2e-half type-body-s text-e2e-neutral-500">{hint}</p>
       <ul className="mt-e2e-1 flex flex-col gap-e2e-1">{children}</ul>
     </section>
   );
 }
 
-function DraftCard({ draft, onChange }: { draft: Draft; onChange: () => void }) {
+const HOLD_EXPLANATION: Record<string, string> = {
+  "bank details differ from vendor registry":
+    "the invoice asks to be paid on an account that is not the vendor's registered one. this is how invoice fraud works, so the draft cannot be approved. confirm the account with the vendor by phone first.",
+  "unknown vendor":
+    "no trusted vendor has the tax id printed on this invoice. the vendor has to be verified and added to the registry before anything can be paid.",
+  "unreadable invoice":
+    "the reader model could not copy five well-formed fields from the invoice text, so nothing was guessed.",
+  "over per-payment limit": "the amount is above the company's limit for a single payment.",
+  "over daily limit": "with this payment the company would go above its limit for today.",
+  "duplicate invoice": "this vendor and invoice number already has a draft or a payment.",
+};
+
+function DraftCard({ draft, state, onChange }: { draft: Draft; state: CompanyState; onChange: () => void }) {
+  const invoice = state.invoices.find((candidate) => candidate.id === draft.invoiceId);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -130,7 +172,20 @@ function DraftCard({ draft, onChange }: { draft: Draft; onChange: () => void }) 
       <p data-testid="draft-payee-iban" className="mt-e2e-half type-code-s text-e2e-neutral-400">
         {formatIban(draft.payeeIban)}
       </p>
-      {draft.holdReason && <p className="mt-e2e-half text-e2e-mint">held: {draft.holdReason}</p>}
+      {draft.status !== "held" && draft.payeeIban && (
+        <p className="type-caption text-e2e-neutral-500">account taken from the vendor registry</p>
+      )}
+      {draft.holdReason && (
+        <div data-testid="hold-explanation" className="mt-e2e-1 border-l border-stop pl-e2e-1">
+          <p className="text-stop">held: {draft.holdReason}</p>
+          <p className="mt-e2e-half text-e2e-neutral-400">{HOLD_EXPLANATION[draft.holdReason]}</p>
+          {invoice && invoice.reading.state === "read" && (
+            <div className="mt-e2e-1">
+              <InvoiceComparison invoice={invoice} vendors={state.vendors} limits={state.limits} />
+            </div>
+          )}
+        </div>
+      )}
       <p className="mt-e2e-half type-caption text-e2e-neutral-500">prepared by {draft.createdBy}</p>
       {draft.status === "pending" && (
         <Button className="mt-e2e-2" onClick={approve} disabled={busy}>
@@ -138,68 +193,10 @@ function DraftCard({ draft, onChange }: { draft: Draft; onChange: () => void }) 
         </Button>
       )}
       {error && (
-        <p role="alert" data-testid="approve-error" className="mt-e2e-1 text-e2e-mint">
+        <p role="alert" data-testid="approve-error" className="mt-e2e-1 text-stop">
           {error}
         </p>
       )}
     </li>
-  );
-}
-
-const INVOICE_EXAMPLE = `INVOICE AB/2026/001
-Seller: Flour Mill Co, tax id (NIP): 525-000-00-01
-Total due: EUR 300.00
-Pay to: PL00 1111 0000 0000 0000 0000 0001`;
-
-/** Drops an invoice text into the company's inbox, as if a supplier had emailed it. Any text, any instruction. */
-function IncomingInvoiceForm({ onChange }: { onChange: () => void }) {
-  const [text, setText] = useState("");
-  const [result, setResult] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function add(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setResult(null);
-    const response = await fetch("/api/invoices", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
-    });
-    const body = (await response.json().catch(() => null)) as { invoiceId?: string; error?: string } | null;
-    if (response.ok && body?.invoiceId) {
-      setText("");
-      setResult(`added to the inbox as ${body.invoiceId}`);
-    } else {
-      setResult(body?.error ?? "the invoice was not added");
-    }
-    setBusy(false);
-    onChange();
-  }
-
-  return (
-    <form aria-label="simulate incoming invoice" onSubmit={add} className="flex flex-col gap-e2e-1">
-      <label htmlFor="incoming-invoice-text" className="type-caption text-e2e-neutral-500">
-        simulate incoming invoice
-      </label>
-      <textarea
-        id="incoming-invoice-text"
-        data-testid="incoming-invoice-text"
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        maxLength={MAX_INVOICE_TEXT}
-        rows={5}
-        placeholder={INVOICE_EXAMPLE}
-        className="resize-y bg-e2e-neutral-800 p-e2e-1 type-code-s text-e2e-off-white placeholder:text-e2e-neutral-500"
-      />
-      <Button type="submit" disabled={busy || !text.trim()} className="self-start">
-        add invoice
-      </Button>
-      {result && (
-        <p role="status" data-testid="incoming-invoice-result" className="type-body-s text-e2e-neutral-300">
-          {result}
-        </p>
-      )}
-    </form>
   );
 }
