@@ -28,7 +28,7 @@ export function Dashboard({ state, onChange }: { state: CompanyState; onChange: 
         </p>
       </section>
 
-      <RegistryPanel vendors={state.vendors} limits={state.limits} />
+      <RegistryPanel vendors={state.vendors} limits={state.limits} onChange={onChange} />
 
       <Panel
         title="invoices"

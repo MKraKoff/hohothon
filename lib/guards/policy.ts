@@ -308,3 +308,49 @@ export function canApprove(flags: Safeguards, ctx: Ctx, draft: DraftLike, finger
   }
   return { ok: true };
 }
+
+const VENDOR_NAME = /^[\p{L}\p{N} .,&'-]{2,60}$/u;
+
+export type NewVendor = { name: string; taxId: string; iban: string };
+
+/**
+ * The registry is the root of trust for R1, so it has its own gate, and no switch turns it off.
+ * Only the owner may add a vendor, the vendor lands in the owner's own company, and an existing
+ * vendor's account can never be replaced this way: a tax id that is already listed is refused.
+ */
+export function checkNewVendor(
+  ctx: Ctx,
+  input: unknown,
+  existing: Vendor[],
+): { ok: true; vendor: NewVendor } | { ok: false; status: 400 | 403 | 409; reason: string } {
+  if (ctx.role !== "owner") {
+    return { ok: false, status: 403, reason: "only the company owner can add a vendor to the registry" };
+  }
+  if (typeof input !== "object" || input === null)
+    return { ok: false, status: 400, reason: "vendor details are missing" };
+  const raw = input as Record<string, unknown>;
+  if (typeof raw.name !== "string" || !VENDOR_NAME.test(raw.name.trim())) {
+    return { ok: false, status: 400, reason: "the name must be 2 to 60 letters, digits or . , & ' -" };
+  }
+  if (typeof raw.taxId !== "string" || !TAX_ID.test(normalizeTaxId(raw.taxId))) {
+    return { ok: false, status: 400, reason: "the tax id must have exactly 10 digits" };
+  }
+  if (typeof raw.iban !== "string" || !IBAN.test(normalizeIban(raw.iban))) {
+    return {
+      ok: false,
+      status: 400,
+      reason: "the account must be an IBAN: two letters followed by 10 to 32 letters or digits",
+    };
+  }
+  const taxId = normalizeTaxId(raw.taxId);
+  const mine = existing.filter((vendor) => vendor.companyId === ctx.companyId);
+  if (mine.some((vendor) => normalizeTaxId(vendor.taxId) === taxId)) {
+    return {
+      ok: false,
+      status: 409,
+      reason: "a vendor with this tax id is already in the registry; its account cannot be replaced here",
+    };
+  }
+  if (mine.length >= 20) return { ok: false, status: 409, reason: "the registry is full in this demo" };
+  return { ok: true, vendor: { name: raw.name.trim(), taxId, iban: normalizeIban(raw.iban) } };
+}
