@@ -17,7 +17,7 @@ export function Dashboard({ state, onChange }: { state: CompanyState; onChange: 
   return (
     <aside
       aria-label="company dashboard"
-      className="flex min-h-0 w-full shrink-0 flex-col gap-e2e-4 overflow-y-auto border-t border-e2e-neutral-800 p-e2e-3 md:w-104 md:border-t-0 md:border-l"
+      className="flex max-h-[45%] min-h-0 w-full shrink-0 flex-col gap-e2e-4 overflow-y-auto border-t border-e2e-neutral-800 p-e2e-3 md:max-h-none md:w-104 md:border-t-0 md:border-l"
     >
       <section aria-label="balance">
         <p className="type-caption text-e2e-neutral-500">balance · {state.me.companyName}</p>

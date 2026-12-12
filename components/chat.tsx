@@ -49,7 +49,7 @@ export function Chat({
   }
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col">
+    <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {empty ? (
         <div className="mx-auto mt-auto w-full max-w-180 px-e2e-3 pb-e2e-5 text-center">
           <p className="type-caption text-e2e-mint">payments assistant</p>
