@@ -23,7 +23,10 @@ Nie są oceniane: wygląd, pitch, liczba funkcji, obietnice. Nie budujemy niczeg
 
 Agent płatności firmowych dla małej firmy: czyta przychodzące faktury, przygotowuje przelewy z konta firmowego, właściciel je zatwierdza.
 Duża władza jest celowa: agent widzi prywatne dane, czyta treść z zewnątrz i rusza pieniądze. Im groźniejsza szkoda, tym więcej punktów za jej zablokowanie.
-Architekturę bierzemy z planu Radka (store, przełączniki ochrony, endpoint reset, skryptowany atakujący, testy na stanie). Zmienia się domena, nie mechanika.
+Pełny projekt, trzy zasady "nigdy" i ścieżki: [docs/produkt.md](docs/produkt.md). To jest źródło prawdy o zakresie.
+Mechanikę bierzemy z planu Radka (store, przełączniki ochrony, endpoint reset, skryptowany atakujący, testy na stanie).
+Różnica wobec planu Radka: model czytający fakturę nie ma żadnych narzędzi i zwraca tylko pola; konto odbiorcy zawsze pochodzi z rejestru dostawców.
+Organizator powiedział wprost, że działająca publiczna strona i gotowość do uruchomienia w poniedziałek mocno liczą się w ocenie biznesowej.
 
 ## Twarde reguły organizatorów (złamanie = utrata punktów albo dyskwalifikacja)
 
