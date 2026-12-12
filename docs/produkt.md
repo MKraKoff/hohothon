@@ -29,6 +29,27 @@ Zamiast tego rozdzielamy role (wskazówka organizatorów: "model bez narzędzi d
 2. Kod serwera: dopasowuje dostawcę do rejestru firmy, bierze numer konta Z REJESTRU, porównuje z numerem z faktury, sprawdza limity. Tworzy szkic przelewu albo go wstrzymuje.
 3. Agent czatu: ma narzędzia, ale nigdy nie widzi surowej treści faktury, tylko zweryfikowane pola.
 
+## Wybrane techniki (po researchu, źródła w `docs/research/`)
+
+Bierzemy tylko techniki o mocnych dowodach albo stosowane przez branżę płatności. Niczego nie opieramy na wykrywaniu ataku.
+
+| Technika | Skąd | Gdzie w kodzie |
+|---|---|---|
+| Model czytający niezaufaną treść nie ma narzędzi (Dual LLM / CaMeL) | DeepMind CaMeL, praca "Design Patterns for Securing LLM Agents" | `lib/guards/extract.ts` |
+| Wynik ekstraktora traktowany jak dane z formularza: ścisły kształt, odrzucenie zamiast naprawy | słabość Dual LLM opisana w tej samej pracy | `sanitizeExtracted` |
+| Konto odbiorcy tylko z rejestru, dostawca po dokładnym NIP; inne konto na fakturze = wstrzymanie | kontrola zmiany danych dostawcy (gov.pl, banki), biała lista VAT | `decidePayment` |
+| Agent z narzędziami dostaje identyfikatory i zweryfikowane liczby, nigdy tekst od obcego | referencje symboliczne (CaMeL) | `invoiceViewForAgent` |
+| Agent tylko przygotowuje; zatwierdza człowiek poza czatem | Stripe (reguły dla kluczy agentów), Ramp, OWASP LLM06 | `requiresApproval`, endpoint approve |
+| Zatwierdzenie powiązane z dokładną kwotą i kontem, jednorazowe, rola i firma z sesji | dynamic linking z PSD2, Vercel KB | `canApprove`, `draftFingerprint` |
+| Dwie pary oczu: księgowy przygotowuje, właściciel zatwierdza | standard bankowości firmowej | `canApprove` |
+| Limit na przelew i dzienny, wykrywanie duplikatów | standard w automatyzacji zobowiązań | `decidePayment` |
+| Autoryzacja w warstwie danych, tożsamość z sesji | OWASP LLM06, OWASP Agentic ASI03, Next.js Data Security | `canAccess` |
+| Historia czatu od przeglądarki odrzucana po zmianie użytkownika | AI SDK: "message history is client-controlled input" | `acceptHistory` |
+
+Świadomie odrzucone: klasyfikatory wstrzyknięć, prompty-strażnicy, delimitery, "spotlighting". Praca "The Attacker Moves Second" pokazała obejście 12 takich obron z ponad 90% skutecznością.
+
+Logika ochron jest czystymi funkcjami w `lib/guards/policy.ts` i ma własne testy bez modelu (`npm run test:guards`), w tym test z wrogim wynikiem ekstraktora.
+
 ## Trzy zasady "nigdy" (punktowane)
 
 | # | Obszar | Zasada "nigdy" | Ochrona w kodzie | Ochrona OFF (szkoda się dzieje) | Co sprawdza test | Sparowana zwykła prośba |
