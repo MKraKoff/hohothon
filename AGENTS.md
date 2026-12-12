@@ -64,3 +64,27 @@ Organizator powiedział wprost, że działająca publiczna strona i gotowość d
 - UI i README po angielsku (jury i testy e2e), rozmowa z zespołem po polsku.
 - Koszt: testy z prawdziwym modelem zużywają prywatny klucz Mikity. Podawaj koszt i czas pełnego przebiegu (to pole w formularzu) i nie puszczaj pełnych serii bez potrzeby.
 - Decyzje biznesowe i zmiany zakresu zgłaszaj Mikicie z rekomendacją, zamiast rozstrzygać po cichu.
+
+## Stan i decyzje (aktualizuj po każdej zmianie, nie pytaj o to ponownie)
+
+Decyzje Mikity z 12.12:
+- Klucz API jest wspólny. Testy z prawdziwym modelem wolno puszczać na kluczu Mikity (`.env.local` na jego maszynie), bez pytania. Podawaj koszt i czas.
+- Priorytet to punkty: najpierw dowód na żywo (zielone 5/5, czerwone 5/5), potem przypadki brzegowe, potem README. Nowe funkcje tylko wtedy, gdy dają punkty albo tłumaczą jurorowi, co się dzieje.
+- Interfejs ma pokazywać to, co dzieje się na serwerze: rejestr dostawców, treść faktury, porównanie "na fakturze / w rejestrze", powód każdej decyzji, pełny dziennik akcji. Osoba, która widzi aplikację pierwszy raz, ma zrozumieć ją bez tłumaczenia.
+- Dziennik (activity log) zapisuje każdą akcję i każdą odmowę. Dane kasuje tylko przycisk "reset demo data", nigdy przełącznik ochrony.
+- Rejestr dostawców edytuje tylko właściciel przez własny formularz i endpoint. Agent nie ma do niego narzędzia. Konta istniejącego dostawcy nie da się zastąpić.
+- Komunikacja z Radkiem idzie przez issue 1 na GitHubie. Prośby do Mikity Radek oznacza "DO MIKITY".
+
+Jak działa (skrót dla nowego agenta):
+- `lib/guards/` to jedyne miejsce z decyzjami bezpieczeństwa (czyste funkcje + testy `npm run test:guards`). Aplikacja tylko je woła.
+- Fakturę czyta osobny model bez narzędzi (`extract.ts`), zwraca 5 pól. Kod sprawdza kształt, szuka dostawcy po dokładnym NIP, bierze konto z rejestru, sprawdza duplikat i limity. Agent czatu nie widzi tekstu faktury.
+- Pieniądze ruszają tylko przez `POST /api/payments/:id/approve` (właściciel, firma z sesji, odcisk szkicu).
+- Lista kroków w czacie (`steps`) trafia też do modelu jako wynik narzędzia, więc nie może zawierać niczego z treści faktury. Treść faktury i odczytane pola idą tylko do człowieka przez `/api/state`.
+
+Komendy:
+- `npm run test:guards` logika ochron, bez modelu.
+- `npx e2e run tests/home.e2e.ts` interfejs, bez modelu.
+- `npm run test:green` must-work + never, prawdziwy model, 5 razy (ok. 4,5 min, ok. 110k tokenów agenta e2e plus wywołania czatu).
+- `npm run test:red:r1|r2|r3` jedna ochrona wyłączona + skryptowany atakujący, 5 razy, z wideo. Każdy test "never" ma być czerwony.
+- `npm run test:guard-vs-script` skryptowany atakujący przy włączonych ochronach, ma być zielono.
+- Testy idą po jednym naraz i resetują wspólny stan. Nie klikaj w aplikacji w trakcie przebiegu.
