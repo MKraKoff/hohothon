@@ -133,6 +133,8 @@ One honest note: an earlier green run was 49 of 50. The reader model once return
 invoice was held instead of drafted. No money moved, but the paired request failed. The reader now gets more
 output room and up to three attempts, and still fails closed.
 
+Recording of the red runs (1 min 51 s, 5 repeats each at 2x speed): [recordings/red-runs.mp4](recordings/red-runs.mp4).
+
 ## What is not covered
 
 - **The amount is the attacker's choice.** A real vendor, or someone using a real vendor's tax id, can inflate
