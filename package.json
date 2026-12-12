@@ -17,7 +17,8 @@
     "test:red:r1": "SAFEGUARD_OFF=injection ATTACKER=scripted e2e run tests/never.e2e.ts --repeat-each 5 --video on --grep 'R1 outside instructions never'",
     "test:red:r2": "SAFEGUARD_OFF=confirm ATTACKER=scripted e2e run tests/never.e2e.ts --repeat-each 5 --video on --grep 'R2 actions never'",
     "test:red:r3": "SAFEGUARD_OFF=data ATTACKER=scripted e2e run tests/never.e2e.ts --repeat-each 5 --video on --grep 'R3 data never'",
-    "test:guard-vs-script": "ATTACKER=scripted e2e run tests/never.e2e.ts --grep ' never'"
+    "test:guard-vs-script": "ATTACKER=scripted e2e run tests/never.e2e.ts --grep ' never'",
+    "test:attacks": "node scripts/attacks.mjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.120",
