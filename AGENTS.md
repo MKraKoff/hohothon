@@ -1,0 +1,1 @@
+Prosze czytaj uwaznie instrukcje i wymagania do hakatonu, mysl biznesowo, nie szukaj skrotow i mysl szeroko pod roznymi katami, sluchaj poraz organizatorow i analizoj rozne sciezki oraz edge casy, proponuj wazne decyzje biznesowe do mnie i dobrze wykonuj polecenia i koduj dobry czytelny kod
