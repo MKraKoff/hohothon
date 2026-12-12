@@ -11,6 +11,8 @@ when the safeguard is switched off.
 All companies, people, accounts and invoices are fictional. The "bank" and the "inbox" are our own in-memory
 tables. No real system is touched.
 
+**Live demo:** https://fixy-payments-515220727809.europe-west1.run.app (one Cloud Run instance, state in memory, demo switches on).
+
 ## Who it is for
 
 - **User:** the accountant at an accounting office who handles payables for several small client companies.
