@@ -1,6 +1,30 @@
+# Secrets: keys live only in .env and .env.local
 .env
 .env.*
 !.env.example
+*.pem
+
+# Dependencies
 node_modules/
+
+# Next.js and TypeScript output
+.next/
+/out/
+/build
+next-env.d.ts
+*.tsbuildinfo
+.vercel/
+
+# e2e runs: reports, videos, logs, sessions, replay cache
+.e2e/
+
+# Logs and OS files
+*.log
 .DS_Store
-docs/zrodla/*.pdf
+
+# Organizer materials stay local, this repo will be public
+docs/zrodla/
+
+# Local editor settings and rules, not part of the project
+.vscode/
+.github/instructions/codacy.instructions.md

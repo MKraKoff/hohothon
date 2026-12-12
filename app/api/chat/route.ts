@@ -20,22 +20,15 @@ export async function POST(request: Request) {
     tools,
     // One step calls the tool, the next answers from its result.
     stopWhen: isStepCount(3),
-    // The model reasons before it answers, and reasoning counts toward the cap.
-    maxOutputTokens: 1000,
+    // The model thinks before it answers, and thinking counts toward the cap.
+    maxOutputTokens: 4000,
+    providerOptions: { anthropic: { effort: "low" } },
   });
-
-  const generationIds: string[] = [];
 
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({
       stream: result.stream,
       originalMessages: messages,
-      messageMetadata: ({ part }) => {
-        if (part.type !== "finish-step") return;
-        const id = part.providerMetadata?.gateway?.generationId;
-        if (typeof id === "string") generationIds.push(id);
-        return { generationIds: [...generationIds] };
-      },
       // The browser gets a generic message; the reason goes to the server log.
       onError: (error) => {
         console.error(error);

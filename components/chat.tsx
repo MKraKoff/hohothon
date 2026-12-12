@@ -116,9 +116,7 @@ export function Chat({ model }: { model: string }) {
         </ul>
       ) : null}
 
-      <p className="px-e2e-3 pt-e2e-2 pb-e2e-3 text-center type-code-s text-e2e-neutral-500">
-        {model} · Vercel AI Gateway
-      </p>
+      <p className="px-e2e-3 pt-e2e-2 pb-e2e-3 text-center type-code-s text-e2e-neutral-500">{model} · Anthropic API</p>
     </main>
   );
 }

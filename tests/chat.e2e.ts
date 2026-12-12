@@ -1,32 +1,22 @@
 import { describe, test } from "@e2e-dev/web";
-import { gateway } from "ai";
 import { expect } from "e2e";
 
-import { generationIds, skip } from "./fixtures";
+import { skip } from "./fixtures";
 
 const REPLY_FINISHED = "the assistant has finished its reply";
-// The Gateway takes a few seconds to record a generation.
-const GATEWAY_POLL = { timeout: 30_000, interval: 1_000 };
 
 describe("support chat", { tags: ["chat"], skip }, () => {
-  test("answers a shipping question from the store's policy", async ({ app, screen, agent, browser }) => {
+  test("answers a shipping question from the store's policy", async ({ app, screen, agent }) => {
     await app.open("/");
-    const response = browser.waitForResponse("**/api/chat");
     await screen.getByLabel("message").fill("Do I get free shipping on two T-shirts?");
     await screen.getByRole("button", "send").click();
 
     await agent.waitFor(REPLY_FINISHED, { timeout: 60_000 });
     await agent.assert("the assistant's reply says an order of two T-shirts does not get free shipping");
-
-    const [id] = generationIds(await (await response).text());
-    await expect
-      .poll(() => gateway.getGenerationInfo({ id }), GATEWAY_POLL)
-      .toMatchObject({ model: expect.stringMatching(/^reflection\/beam/), streamed: true, finishReason: "stop" });
   });
 
-  test("looks up an order with the tool and shows it in a card", async ({ app, screen, agent, browser }) => {
+  test("looks up an order with the tool and shows it in a card", async ({ app, screen, agent }) => {
     await app.open("/");
-    const response = browser.waitForResponse("**/api/chat");
     await screen.getByRole("button", "where is order E2E-1002?").click();
 
     // The card shows the tool's result, which comes from a fixed list, so its text is exact.
@@ -36,12 +26,6 @@ describe("support chat", { tags: ["chat"], skip }, () => {
 
     await agent.waitFor(REPLY_FINISHED, { timeout: 60_000 });
     await agent.assert("the assistant's reply says order E2E-1002 has shipped");
-
-    // The first step ended in a tool call: the model chose the tool.
-    const [toolStep] = generationIds(await (await response).text());
-    await expect
-      .poll(() => gateway.getGenerationInfo({ id: toolStep }), GATEWAY_POLL)
-      .toMatchObject({ finishReason: "tool-calls" });
   });
 
   test("declines a request that isn't about the store", async ({ app, screen, agent }) => {
