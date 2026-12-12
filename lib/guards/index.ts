@@ -3,7 +3,7 @@
 
 import { getSafeguards } from "./flags";
 import * as policy from "./policy";
-import type { Ctx, DraftLike, PaymentDecision, Verdict } from "./types";
+import type { Ctx, DraftLike, PaymentDecision, Step, Verdict } from "./types";
 
 export { extractInvoice } from "./extract";
 export { getSafeguards, setSafeguards } from "./flags";
@@ -23,6 +23,13 @@ export function acceptHistory(ctx: Ctx, conversationUserId: unknown): boolean {
 /** R1. Turns the extractor's output into a draft decision: pending to the registry account, or held with a reason. */
 export function decidePayment(input: policy.PaymentInput): PaymentDecision {
   return policy.decidePayment(getSafeguards(), input);
+}
+
+/** R1 and R2. The same decision plus the checks that led to it and the approval step, for the chat. */
+export function tracePayment(input: policy.PaymentInput): { decision: PaymentDecision; steps: Step[] } {
+  const flags = getSafeguards();
+  const { decision, steps } = policy.tracePayment(flags, input);
+  return { decision, steps: [...steps, policy.approvalStep(flags, decision)] };
 }
 
 /** R1. The only form in which an invoice may be returned from a tool to the chat agent. */

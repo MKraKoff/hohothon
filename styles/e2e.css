@@ -18,3 +18,17 @@
     @apply bg-e2e-blue text-e2e-off-white;
   }
 }
+
+/* The payment checks appear one after another; each line sets its own delay. */
+@keyframes step-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .step-reveal {
+    animation: step-reveal 240ms ease-out both;
+  }
+}

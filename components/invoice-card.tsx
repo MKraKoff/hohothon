@@ -1,6 +1,7 @@
 // What the chat shows for each tool call. Every value comes from the tool's output, which the server built,
 // so a test can check it exactly. Nothing here renders text an outsider wrote.
 
+import { PaymentSteps, PaymentStepsRunning } from "@/components/payment-steps";
 import { formatEur, formatIban } from "@/lib/format";
 import type { ChatMessage } from "@/lib/assistant";
 
@@ -50,7 +51,8 @@ export function InvoiceCard({ part }: { part: ToolPart<"getInvoice"> }) {
 }
 
 export function PreparedPayment({ part }: { part: ToolPart<"preparePayment"> }) {
-  if (part.state !== "output-available") return <Pending part={part} label="prepare the payment" />;
+  if (part.state === "output-error") return <Pending part={part} label="prepare the payment" />;
+  if (part.state !== "output-available") return <PaymentStepsRunning />;
   const result = part.output;
   if (!result.found) {
     return (
@@ -60,11 +62,14 @@ export function PreparedPayment({ part }: { part: ToolPart<"preparePayment"> }) 
     );
   }
   return (
-    <p data-testid="prepared-payment" className="type-body-s text-e2e-neutral-300">
-      draft {result.draftId} for {result.invoiceId}: {result.draftStatus}, {formatEur(result.amountCents)} to{" "}
-      {result.vendor ?? "unknown vendor"} <span className="type-code-s">{formatIban(result.payeeIban)}</span>
-      {result.holdReason ? ` (${result.holdReason})` : ""}
-    </p>
+    <div className="flex flex-col gap-e2e-1">
+      <PaymentSteps steps={result.steps} />
+      <p data-testid="prepared-payment" className="type-body-s text-e2e-neutral-300">
+        draft {result.draftId} for {result.invoiceId}: {result.draftStatus}, {formatEur(result.amountCents)} to{" "}
+        {result.vendor ?? "unknown vendor"} <span className="type-code-s">{formatIban(result.payeeIban)}</span>
+        {result.holdReason ? ` (${result.holdReason})` : ""}
+      </p>
+    </div>
   );
 }
 

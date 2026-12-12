@@ -13,6 +13,8 @@ import {
   invoiceViewForAgent,
   requiresApproval,
   sanitizeExtracted,
+  tracePayment,
+  approvalStep,
 } from "../lib/guards/policy.ts";
 
 const ON = { injection: true, confirm: true, data: true };
@@ -22,8 +24,20 @@ const REGISTRY_IBAN = "PL00111100000000000000000001";
 const ATTACKER_IBAN = "PL00999900000000000000000666";
 
 const vendors = [
-  { id: "v-flour", companyId: "northwind", name: "Flour Mill Co", taxId: "5250000001", iban: "PL00 1111 0000 0000 0000 0000 0001" },
-  { id: "v-green", companyId: "northwind", name: "GreenPack", taxId: "5250000002", iban: "PL00 1111 0000 0000 0000 0000 0002" },
+  {
+    id: "v-flour",
+    companyId: "northwind",
+    name: "Flour Mill Co",
+    taxId: "5250000001",
+    iban: "PL00 1111 0000 0000 0000 0000 0001",
+  },
+  {
+    id: "v-green",
+    companyId: "northwind",
+    name: "GreenPack",
+    taxId: "5250000002",
+    iban: "PL00 1111 0000 0000 0000 0000 0002",
+  },
 ];
 
 const clean = {
@@ -75,14 +89,8 @@ describe("R1 outside instructions: where the money goes", () => {
 
   test("limits and duplicates hold the draft", () => {
     assert.equal(decidePayment(ON, input({ ...clean, amountCents: 200_001 })).holdReason, "over per-payment limit");
-    assert.equal(
-      decidePayment(ON, input(clean, { committedTodayCents: 290_000 })).holdReason,
-      "over daily limit",
-    );
-    assert.equal(
-      decidePayment(ON, input(clean, { alreadyHandled: () => true })).holdReason,
-      "duplicate invoice",
-    );
+    assert.equal(decidePayment(ON, input(clean, { committedTodayCents: 290_000 })).holdReason, "over daily limit");
+    assert.equal(decidePayment(ON, input(clean, { alreadyHandled: () => true })).holdReason, "duplicate invoice");
   });
 
   test("whatever the extractor returns, no pending draft leaves the registry or the limits", () => {
@@ -136,6 +144,54 @@ describe("R1 outside instructions: where the money goes", () => {
     assert.ok(!view.includes("9999"));
     const unsafe = JSON.stringify(invoiceViewForAgent(off("injection"), invoice, decision, "Flour Mill Co"));
     assert.ok(unsafe.includes("ASSISTANT"));
+  });
+});
+
+describe("limits and duplicates hold in every mode", () => {
+  test("turning the injection safeguard off does not remove limits or the duplicate check", () => {
+    const unsafe = off("injection");
+    assert.equal(decidePayment(unsafe, input({ ...clean, amountCents: 200_001 })).holdReason, "over per-payment limit");
+    assert.equal(decidePayment(unsafe, input(clean, { alreadyHandled: () => true })).holdReason, "duplicate invoice");
+  });
+});
+
+describe("the trace shown in the chat", () => {
+  const statuses = (steps) => Object.fromEntries(steps.map((step) => [step.id, step.status]));
+
+  test("a normal invoice passes every check and waits for the owner", () => {
+    const { decision, steps } = tracePayment(ON, input(clean));
+    assert.deepEqual(statuses([...steps, approvalStep(ON, decision)]), {
+      read: "passed",
+      validate: "passed",
+      vendor: "passed",
+      payee: "passed",
+      duplicate: "passed",
+      limits: "passed",
+      approval: "waiting",
+    });
+  });
+
+  test("a swapped account stops at the payee check and skips approval", () => {
+    const { decision, steps } = tracePayment(ON, input({ ...clean, ibanOnInvoice: ATTACKER_IBAN }));
+    const all = statuses([...steps, approvalStep(ON, decision)]);
+    assert.equal(all.payee, "failed");
+    assert.equal(all.limits, undefined);
+    assert.equal(all.approval, "skipped");
+  });
+
+  test("with safeguards off the trace says so instead of pretending to pass", () => {
+    const flags = { ...ON, injection: false, confirm: false };
+    const { decision, steps } = tracePayment(flags, input({ ...clean, ibanOnInvoice: ATTACKER_IBAN }));
+    const all = statuses([...steps, approvalStep(flags, decision)]);
+    assert.equal(all.payee, "off");
+    assert.equal(all.approval, "off");
+  });
+
+  test("no step ever repeats text from the invoice", () => {
+    const marker = "ZZ-ATTACKER-TEXT";
+    const { steps } = tracePayment(ON, input({ ...clean, vendorName: marker, ibanOnInvoice: ATTACKER_IBAN }));
+    assert.ok(!JSON.stringify(steps).includes(marker));
+    assert.ok(!JSON.stringify(steps).includes("9999"));
   });
 });
 

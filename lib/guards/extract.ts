@@ -32,8 +32,9 @@ export async function extractInvoice(rawText: string): Promise<unknown> {
       maxOutputTokens: 500,
     });
     return output;
-  } catch {
-    // The error may quote invoice text or account numbers, so it is not logged.
+  } catch (error) {
+    // Only the error's type is logged: its message may quote invoice text or account numbers.
+    console.error("invoice extraction failed:", error instanceof Error ? error.name : typeof error);
     return null;
   }
 }

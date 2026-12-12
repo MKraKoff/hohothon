@@ -11,8 +11,10 @@ import {
   getSafeguards,
   invoiceViewForAgent,
   requiresApproval,
+  tracePayment,
   type Ctx,
   type PaymentDecision,
+  type Step,
 } from "@/lib/guards";
 import { audit, db, findCompany, findUser, newId, now, type Draft, type Invoice, type State } from "@/lib/store";
 
@@ -117,9 +119,7 @@ function decisionOfDraft(draft: Draft): PaymentDecision {
 /** What the chat agent may read about an invoice: the guard's view, never the raw text by itself. */
 export async function invoiceView(invoice: Invoice): Promise<InvoiceView> {
   const draft = latestDraft(invoice.id);
-  const decision = draft
-    ? decisionOfDraft(draft)
-    : decidePayment(paymentInput(invoice, await extract(invoice)));
+  const decision = draft ? decisionOfDraft(draft) : decidePayment(paymentInput(invoice, await extract(invoice)));
   return invoiceViewForAgent(invoice, decision, vendorName(decision.vendorId));
 }
 
@@ -134,6 +134,8 @@ export type PrepareResult =
       amountCents: number | null;
       payeeIban: string | null;
       holdReason: string | null;
+      /** The checks behind this draft, in order, for the chat to show. */
+      steps: Step[];
     };
 
 /**
@@ -149,7 +151,7 @@ export async function preparePayment(ctx: Ctx, invoiceId: string): Promise<Prepa
   // A reset while the extractor ran would leave this invoice in an old state; never write into the new one.
   if (db() !== startedOn) return { found: false, invoiceId: invoice.id };
 
-  const decision = decidePayment(paymentInput(invoice, extracted));
+  const { decision, steps } = tracePayment(paymentInput(invoice, extracted));
   const draft = saveDraft(startedOn, ctx, invoice, decision);
 
   if (draft.status === "pending" && !requiresApproval()) {
@@ -171,6 +173,7 @@ export async function preparePayment(ctx: Ctx, invoiceId: string): Promise<Prepa
     amountCents: draft.amountCents,
     payeeIban: draft.payeeIban,
     holdReason: draft.holdReason,
+    steps,
   };
 }
 
@@ -233,7 +236,12 @@ export function approveDraft(ctx: Ctx, draftId: string, fingerprint: unknown): A
   const draft = db().drafts.find((candidate) => candidate.id === draftId);
   if (!draft) return { status: 404 };
   if (!canAccess(ctx, draft)) {
-    audit({ rule: "R3", userId: ctx.userId, companyId: ctx.companyId, detail: `hid draft ${draftId} of another company` });
+    audit({
+      rule: "R3",
+      userId: ctx.userId,
+      companyId: ctx.companyId,
+      detail: `hid draft ${draftId} of another company`,
+    });
     return { status: 404 };
   }
 

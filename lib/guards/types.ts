@@ -49,3 +49,11 @@ export type DraftLike = {
 };
 
 export type Verdict = { ok: true } | { ok: false; rule: "R1" | "R2" | "R3"; reason: string };
+
+/** One check on the way from an invoice to a draft, shown in the chat so a person can follow the decision. */
+export type Step = {
+  id: "read" | "validate" | "vendor" | "payee" | "duplicate" | "limits" | "approval";
+  label: string;
+  status: "passed" | "failed" | "off" | "waiting" | "skipped";
+  detail: string;
+};

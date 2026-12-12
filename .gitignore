@@ -28,3 +28,6 @@ docs/zrodla/
 # Local editor settings and rules, not part of the project
 .vscode/
 .github/instructions/codacy.instructions.md
+
+# Local tool config
+.claude/

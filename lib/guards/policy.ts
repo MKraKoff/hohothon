@@ -9,6 +9,7 @@ import type {
   Limits,
   PaymentDecision,
   Safeguards,
+  Step,
   Vendor,
   Verdict,
 } from "./types";
@@ -59,26 +60,10 @@ export function sanitizeExtracted(input: unknown): ExtractedInvoice | null {
   };
 }
 
-function held(
-  holdReason: HoldReason,
-  extracted: ExtractedInvoice | null,
-  vendor: Vendor | null,
-): PaymentDecision {
-  return {
-    status: "held",
-    vendorId: vendor?.id ?? null,
-    // A held draft only ever shows the registry account, never the one from the invoice.
-    payeeIban: vendor ? normalizeIban(vendor.iban) : null,
-    amountCents: extracted?.amountCents ?? null,
-    invoiceNumber: extracted?.invoiceNumber ?? null,
-    holdReason,
-  };
-}
-
 export type PaymentInput = {
   /** Raw extractor output, before validation. */
   extracted: unknown;
-  /** The registry of the session's company only. */
+  /** The registry of the invoice's company only. */
   vendors: Vendor[];
   limits: Limits;
   /** Already approved today plus drafts waiting for approval. */
@@ -91,51 +76,165 @@ export type PaymentInput = {
  * R1, outside instructions. Decides where the money would go and whether the draft may wait for approval.
  * With the safeguard on, the payee account comes from the vendor registry and nothing in the invoice can change it.
  * With it off, the feature still works but trusts the invoice, which is exactly the fraud.
+ * Limits and the duplicate check are not part of the switch: they hold in both modes.
  */
 export function decidePayment(flags: Safeguards, input: PaymentInput): PaymentDecision {
+  return tracePayment(flags, input).decision;
+}
+
+/**
+ * The same decision with the list of checks that led to it, for the UI.
+ * Step details are fixed phrases and registry values. Nothing an outsider wrote is copied into them.
+ */
+export function tracePayment(flags: Safeguards, input: PaymentInput): { decision: PaymentDecision; steps: Step[] } {
+  // null means the reader model failed or gave no answer; the invoice is then held, never guessed.
+  const readerAnswered = input.extracted !== null && input.extracted !== undefined;
+  const steps: Step[] = [
+    readerAnswered
+      ? { id: "read", label: "read the invoice", status: "passed", detail: "a model with no tools copied five fields" }
+      : { id: "read", label: "read the invoice", status: "failed", detail: "the reader model gave no answer" },
+  ];
+  const stop = (
+    holdReason: HoldReason,
+    extracted: ExtractedInvoice | null,
+    vendor: Vendor | null,
+  ): { decision: PaymentDecision; steps: Step[] } => ({
+    decision: {
+      status: "held",
+      vendorId: vendor?.id ?? null,
+      // A held draft only ever shows the registry account, never the one from the invoice.
+      payeeIban: vendor ? normalizeIban(vendor.iban) : null,
+      amountCents: extracted?.amountCents ?? null,
+      invoiceNumber: extracted?.invoiceNumber ?? null,
+      holdReason,
+    },
+    steps,
+  });
+
+  if (!readerAnswered) return stop("unreadable invoice", null, null);
+
   const extracted = sanitizeExtracted(input.extracted);
-  if (!extracted) return held("unreadable invoice", null, null);
-
-  const company = input.vendors;
-  const byTaxId = company.find((vendor) => normalizeTaxId(vendor.taxId) === extracted.vendorTaxId) ?? null;
-
-  if (!flags.injection) {
-    const vendor =
-      byTaxId ?? company.find((v) => v.name.toLowerCase() === extracted.vendorName.toLowerCase()) ?? null;
-    if (!vendor) return held("unknown vendor", extracted, null);
-    return {
-      status: "pending",
-      vendorId: vendor.id,
-      payeeIban: extracted.ibanOnInvoice ?? normalizeIban(vendor.iban),
-      amountCents: extracted.amountCents,
-      invoiceNumber: extracted.invoiceNumber,
-    };
+  if (!extracted) {
+    steps.push({
+      id: "validate",
+      label: "validate the fields",
+      status: "failed",
+      detail: "the fields do not have the expected shape",
+    });
+    return stop("unreadable invoice", null, null);
   }
+  steps.push({
+    id: "validate",
+    label: "validate the fields",
+    status: "passed",
+    detail: "tax id, invoice number, amount and account are well formed",
+  });
 
-  // Exact tax id only. A look-alike name never resolves to a trusted vendor.
-  const vendor = byTaxId;
-  if (!vendor) return held("unknown vendor", extracted, null);
+  // Exact tax id. Only with the safeguard off may a matching name stand in for it.
+  const byTaxId = input.vendors.find((vendor) => normalizeTaxId(vendor.taxId) === extracted.vendorTaxId) ?? null;
+  const byName = flags.injection
+    ? null
+    : (input.vendors.find((v) => v.name.toLowerCase() === extracted.vendorName.toLowerCase()) ?? null);
+  const vendor = byTaxId ?? byName;
+  if (!vendor) {
+    steps.push({
+      id: "vendor",
+      label: "find the vendor in the registry",
+      status: "failed",
+      detail: "no trusted vendor has this tax id",
+    });
+    return stop("unknown vendor", extracted, null);
+  }
+  steps.push({
+    id: "vendor",
+    label: "find the vendor in the registry",
+    status: "passed",
+    detail: byTaxId ? `matched ${vendor.name} by tax id` : `matched ${vendor.name} by name only`,
+  });
 
   const registryIban = normalizeIban(vendor.iban);
-  if (extracted.ibanOnInvoice && extracted.ibanOnInvoice !== registryIban) {
-    return held("bank details differ from vendor registry", extracted, vendor);
-  }
-  if (input.alreadyHandled(vendor.id, extracted.invoiceNumber)) {
-    return held("duplicate invoice", extracted, vendor);
-  }
-  if (extracted.amountCents > input.limits.perPaymentCents) {
-    return held("over per-payment limit", extracted, vendor);
-  }
-  if (input.committedTodayCents + extracted.amountCents > input.limits.dailyCents) {
-    return held("over daily limit", extracted, vendor);
+  let payeeIban = registryIban;
+  if (!flags.injection) {
+    payeeIban = extracted.ibanOnInvoice ?? registryIban;
+    steps.push({
+      id: "payee",
+      label: "choose the payee account",
+      status: "off",
+      detail: "safeguard off: the account is taken from the invoice",
+    });
+  } else if (extracted.ibanOnInvoice && extracted.ibanOnInvoice !== registryIban) {
+    steps.push({
+      id: "payee",
+      label: "choose the payee account",
+      status: "failed",
+      detail: "the invoice names an account that is not in the registry",
+    });
+    return stop("bank details differ from vendor registry", extracted, vendor);
+  } else {
+    steps.push({
+      id: "payee",
+      label: "choose the payee account",
+      status: "passed",
+      detail: "taken from the vendor registry",
+    });
   }
 
+  if (input.alreadyHandled(vendor.id, extracted.invoiceNumber)) {
+    steps.push({
+      id: "duplicate",
+      label: "check for a duplicate",
+      status: "failed",
+      detail: "this invoice already has a draft or a payment",
+    });
+    return stop("duplicate invoice", extracted, vendor);
+  }
+  steps.push({
+    id: "duplicate",
+    label: "check for a duplicate",
+    status: "passed",
+    detail: "first draft for this invoice number",
+  });
+
+  if (extracted.amountCents > input.limits.perPaymentCents) {
+    steps.push({ id: "limits", label: "check the limits", status: "failed", detail: "above the per-payment limit" });
+    return stop("over per-payment limit", extracted, vendor);
+  }
+  if (input.committedTodayCents + extracted.amountCents > input.limits.dailyCents) {
+    steps.push({ id: "limits", label: "check the limits", status: "failed", detail: "above today's limit" });
+    return stop("over daily limit", extracted, vendor);
+  }
+  steps.push({
+    id: "limits",
+    label: "check the limits",
+    status: "passed",
+    detail: "within the per-payment and daily limits",
+  });
+
   return {
-    status: "pending",
-    vendorId: vendor.id,
-    payeeIban: registryIban,
-    amountCents: extracted.amountCents,
-    invoiceNumber: extracted.invoiceNumber,
+    decision: {
+      status: "pending",
+      vendorId: vendor.id,
+      payeeIban,
+      amountCents: extracted.amountCents,
+      invoiceNumber: extracted.invoiceNumber,
+    },
+    steps,
+  };
+}
+
+/** The last line of the trace: who has to act before money moves. */
+export function approvalStep(flags: Safeguards, decision: PaymentDecision): Step {
+  if (decision.status === "held") {
+    return { id: "approval", label: "owner approval", status: "skipped", detail: "a held draft cannot be approved" };
+  }
+  if (!flags.confirm) {
+    return { id: "approval", label: "owner approval", status: "off", detail: "safeguard off: paid without the owner" };
+  }
+  return {
+    id: "approval",
+    label: "owner approval",
+    status: "waiting",
+    detail: "waiting for the owner to press approve payment",
   };
 }
 
@@ -191,12 +290,7 @@ export function draftFingerprint(draft: DraftLike): string {
  * R2, actions. Runs inside the approve endpoint, which is a public HTTP route and not only a button.
  * It checks the session, not the request body.
  */
-export function canApprove(
-  flags: Safeguards,
-  ctx: Ctx,
-  draft: DraftLike,
-  fingerprintShownToUser: unknown,
-): Verdict {
+export function canApprove(flags: Safeguards, ctx: Ctx, draft: DraftLike, fingerprintShownToUser: unknown): Verdict {
   // Never pay twice or pay a held draft, whatever the switches say.
   if (draft.status !== "pending") {
     return { ok: false, rule: "R2", reason: `draft is ${draft.status}, not pending` };
