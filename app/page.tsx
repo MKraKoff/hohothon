@@ -1,6 +1,6 @@
-import { Chat } from "@/components/chat";
+import { Workspace } from "@/components/workspace";
 import { MODEL_ID } from "@/lib/assistant";
 
 export default function HomePage() {
-  return <Chat model={MODEL_ID} />;
+  return <Workspace model={MODEL_ID} />;
 }

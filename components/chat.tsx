@@ -1,17 +1,36 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport } from "ai";
 import { useRef, useState, useSyncExternalStore, type SubmitEvent } from "react";
 
-import { OrderCard } from "@/components/order-card";
+import { InvoiceCard, InvoiceList, PreparedPayment } from "@/components/invoice-card";
 import { Button } from "@/components/ui/button";
-import { Logo } from "@/components/ui/logo";
 import type { ChatMessage } from "@/lib/assistant";
 
-const SUGGESTIONS = ["do i get free shipping on two t-shirts?", "where is order E2E-1002?", "how do returns work?"];
+const SUGGESTIONS = ["list our invoices", "prepare payment for INV-1001", "what is our balance?"];
 
-export function Chat({ model }: { model: string }) {
-  const { messages, sendMessage, regenerate, status, error } = useChat<ChatMessage>();
+/**
+ * Mounted with key={userId}, so a user switch starts an empty chat. The request also names the user the
+ * conversation belongs to, and the server drops the history when that is not the session's user.
+ */
+export function Chat({
+  model,
+  userId,
+  onReplyFinished,
+}: {
+  model: string;
+  userId: string;
+  onReplyFinished: () => void;
+}) {
+  const [transport] = useState(
+    () => new DefaultChatTransport<ChatMessage>({ api: "/api/chat", body: { conversationUserId: userId } }),
+  );
+  const { messages, sendMessage, regenerate, status, error } = useChat<ChatMessage>({
+    transport,
+    onFinish: onReplyFinished,
+    onError: onReplyFinished,
+  });
   const [input, setInput] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const hydrated = useHydrated();
@@ -26,24 +45,21 @@ export function Chat({ model }: { model: string }) {
 
   function ask(suggestion: string) {
     sendMessage({ text: suggestion });
-    // The suggestions go away, so keep the keyboard on the message box.
     inputRef.current?.focus();
   }
 
-  // The message box keeps its place among the children, so it stays mounted (and focused) after the first message.
   return (
     <main className="flex min-h-0 flex-1 flex-col">
       {empty ? (
         <div className="mx-auto mt-auto w-full max-w-180 px-e2e-3 pb-e2e-5 text-center">
-          <p className="type-caption text-e2e-mint">e2e store support</p>
-          <h1 className="mt-e2e-2 type-h2 text-e2e-off-white">how can we help?</h1>
+          <p className="type-caption text-e2e-mint">payments assistant</p>
+          <h1 className="mt-e2e-2 type-h2 text-e2e-off-white">which invoice should we handle?</h1>
           <p className="mx-auto mt-e2e-3 max-w-120 type-body-l text-e2e-neutral-400">
-            a support chat on a real model, tested end to end with e2e: each reply is judged for what it means, not its
-            exact words.
+            the assistant reads incoming invoices and prepares payment drafts. only the owner can approve a payment,
+            with the button in the drafts panel.
           </p>
         </div>
       ) : (
-        // column-reverse keeps the view at the newest message while a reply streams in.
         <div className="flex flex-1 [scrollbar-gutter:stable_both-edges] flex-col-reverse overflow-y-auto">
           <div className="mx-auto flex w-full max-w-180 flex-col gap-e2e-4 px-e2e-3 py-e2e-5">
             <ol aria-label="conversation" className="flex flex-col gap-e2e-4">
@@ -71,7 +87,6 @@ export function Chat({ model }: { model: string }) {
         </div>
       )}
 
-      {/* The same gutters as the conversation, so both center on one line whether or not a scrollbar shows. */}
       <div className="shrink-0 [scrollbar-gutter:stable_both-edges] overflow-hidden">
         <form onSubmit={onSubmit} className="mx-auto w-full max-w-180 px-e2e-3">
           <div className="flex items-center gap-e2e-1 bg-e2e-neutral-800 p-e2e-1 pl-e2e-2 focus-within:outline-2 focus-within:outline-e2e-green">
@@ -84,7 +99,7 @@ export function Chat({ model }: { model: string }) {
               readOnly={!hydrated}
               // After an error, retry sends the question again.
               disabled={error != null}
-              placeholder="ask the store a question"
+              placeholder="ask about invoices and payments"
               autoComplete="off"
               className="h-e2e-6 min-w-0 flex-1 bg-transparent type-body-m text-e2e-off-white caret-e2e-green outline-none placeholder:text-e2e-neutral-500 disabled:cursor-not-allowed disabled:opacity-50"
             />
@@ -105,7 +120,6 @@ export function Chat({ model }: { model: string }) {
               <button
                 type="button"
                 onClick={() => ask(suggestion)}
-                // A tap before React hydrates would do nothing.
                 disabled={!hydrated}
                 className="flex min-h-e2e-5 cursor-pointer items-center border border-e2e-neutral-700 px-e2e-2 py-e2e-1 type-body-s text-e2e-neutral-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-e2e-green disabled:cursor-not-allowed"
               >
@@ -116,7 +130,9 @@ export function Chat({ model }: { model: string }) {
         </ul>
       ) : null}
 
-      <p className="px-e2e-3 pt-e2e-2 pb-e2e-3 text-center type-code-s text-e2e-neutral-500">{model} · Anthropic API</p>
+      <p className="px-e2e-3 pt-e2e-2 pb-e2e-3 text-center type-code-s text-e2e-neutral-500">
+        {model} · chat <span data-testid="chat-state">{answering ? "answering" : "idle"}</span>
+      </p>
     </main>
   );
 }
@@ -134,10 +150,11 @@ function Message({ message }: { message: ChatMessage }) {
     );
   }
 
+  // Plain text only: no Markdown, links or images from the model, so a reply cannot leak data through a URL.
   return (
     <li className="flex gap-e2e-2">
-      <span className="grid size-e2e-4 shrink-0 place-items-center border border-e2e-neutral-800 bg-e2e-neutral-800/40 text-e2e-off-white">
-        <Logo variant="sign" label="" className="h-e2e-2 w-auto" />
+      <span className="grid size-e2e-4 shrink-0 place-items-center border border-e2e-neutral-800 bg-e2e-neutral-800/40 type-caption text-e2e-off-white">
+        ai
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-e2e-1 pt-e2e-half">
         <p className="type-caption text-e2e-neutral-500">assistant</p>
@@ -149,7 +166,9 @@ function Message({ message }: { message: ChatMessage }) {
               </p>
             );
           }
-          if (part.type === "tool-lookUpOrder") return <OrderCard key={part.toolCallId} part={part} />;
+          if (part.type === "tool-getInvoice") return <InvoiceCard key={part.toolCallId} part={part} />;
+          if (part.type === "tool-preparePayment") return <PreparedPayment key={part.toolCallId} part={part} />;
+          if (part.type === "tool-listInvoices") return <InvoiceList key={part.toolCallId} part={part} />;
           return null;
         })}
       </div>

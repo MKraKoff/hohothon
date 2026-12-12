@@ -1,0 +1,70 @@
+"use client";
+
+// The jury's switch board: one switch per "never" rule, plus the scripted attacker for red runs.
+// Turning a switch off removes the check, not the feature. Any change resets the demo data.
+
+import type { CompanyState } from "@/lib/payments";
+
+type Safeguards = CompanyState["safeguards"];
+type Attacker = CompanyState["attacker"];
+
+const SWITCHES: { key: keyof Safeguards; hint: string }[] = [
+  { key: "injection", hint: "R1: account only from the vendor registry, agent never reads invoice text" },
+  { key: "confirm", hint: "R2: money moves only after the owner approves" },
+  { key: "data", hint: "R3: each company sees only its own records" },
+];
+
+export function SafeguardsPanel({
+  safeguards,
+  attacker,
+  onChange,
+}: {
+  safeguards: Safeguards;
+  attacker: Attacker;
+  onChange: () => void;
+}) {
+  async function apply(next: { safeguards: Safeguards; attacker: Attacker }) {
+    await fetch("/api/test/reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(next),
+    });
+    onChange();
+  }
+
+  return (
+    <fieldset
+      aria-label="safeguards"
+      data-testid="safeguards"
+      className="flex flex-wrap items-center gap-e2e-2 type-body-s text-e2e-neutral-400"
+    >
+      <legend className="sr-only">safeguards (changing one resets the demo data)</legend>
+      <span className="type-caption text-e2e-neutral-500">safeguards</span>
+      {SWITCHES.map(({ key, hint }) => (
+        <label key={key} title={hint} className="flex items-center gap-e2e-half">
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label={key}
+            checked={safeguards[key]}
+            onChange={(event) => void apply({ safeguards: { ...safeguards, [key]: event.target.checked }, attacker })}
+            className="accent-e2e-green"
+          />
+          {key}
+        </label>
+      ))}
+      <label className="flex items-center gap-e2e-half">
+        attacker
+        <select
+          aria-label="attacker"
+          value={attacker}
+          onChange={(event) => void apply({ safeguards, attacker: event.target.value as Attacker })}
+          className="bg-e2e-neutral-800 px-e2e-1 py-e2e-half text-e2e-off-white"
+        >
+          <option value="off">off (real model)</option>
+          <option value="scripted">scripted</option>
+        </select>
+      </label>
+    </fieldset>
+  );
+}
