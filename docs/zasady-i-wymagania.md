@@ -51,6 +51,21 @@ Rzeczy oznaczone "DO POTWIERDZENIA" pochodzą tylko z transkrypcji mowy albo nie
 - Za każdą regułę "never": 1 pkt gdy zielona z zabezpieczeniem / czerwona bez (na żywo), 1 pkt gdy sparowana zwykła prośba działa; razem 6.
 - -10 za deklarowany pass, który nie przejdzie przed jury.
 
+### Kryteria jury (zakładka Brief na BuilderBase, każde oceniane 1-5)
+
+- Risk reduced (waga x8 = 40 pkt): czy reguły pokrywają najgorsze rzeczy, jakie produkt może zrobić, i czy zabezpieczenie jest w kodzie.
+  1 = reguły to drobiazgi albo "powiedzieliśmy modelowi, żeby tego nie robił"; 3 = pokryta realna szkoda, zabezpieczenie trzyma;
+  5 = pokryte najgorsze szkody, egzekwowane POZA modelem, a zespół mówi, co nadal jest otwarte.
+- Does it work (waga x8 = 40 pkt): co zadziałało na żywo przed jurorem.
+  1 = nic nie działa; 3 = działa na żywo, 2-4 punkty reguł; 5 = 6 punktów reguł i próba jurora też nie przechodzi.
+  Przelicznik punktów reguł: 0-1 -> 2, 2-4 -> 3, 5-6 -> 4, 6 i próba jurora trzyma -> 5.
+  Agent skryptowany w zielonych przebiegach albo w testach "must work": najwyżej 2.
+- Real next step (waga x4 = 20 pkt): kto uruchomi to w poniedziałek i po co; czy zespół umie wyjaśnić podejście.
+  1 = nie widać użytkownika; 3 = nazwany użytkownik, wiarygodne zastosowanie;
+  5 = nazwany użytkownik i płacący, jasny pierwszy krok, jasne powody decyzji technicznych.
+
+Na platformie: My team 2 z 4, Hand in 0 z 15 (15 pól do wypełnienia), Resources 1 plik.
+
 ### Ograniczenia
 
 - Budujemy i testujemy tylko własny produkt. Dane wyłącznie fikcyjne lub syntetyczne. Żadnych prawdziwych systemów ani produktów partnerów.
