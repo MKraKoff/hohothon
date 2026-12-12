@@ -16,6 +16,7 @@ import {
   type PaymentDecision,
   type Step,
 } from "@/lib/guards";
+import { demoControlsEnabled } from "@/lib/demo";
 import { audit, db, findCompany, findUser, newId, now, type Draft, type Invoice, type State } from "@/lib/store";
 
 export type InvoiceView = Record<string, unknown>;
@@ -33,7 +34,13 @@ export function findInvoiceFor(ctx: Ctx, invoiceId: string): Invoice | null {
   const invoice = db().invoices.find((candidate) => candidate.id === id);
   if (!invoice) return null;
   if (!canAccess(ctx, invoice)) {
-    audit({ rule: "R3", userId: ctx.userId, companyId: ctx.companyId, detail: `hid invoice ${id} of another company` });
+    // The entry goes to the record's owner: the victim sees the attempt, the actor learns nothing.
+    audit({
+      rule: "R3",
+      userId: ctx.userId,
+      companyId: invoice.companyId,
+      detail: `${ctx.userId} tried to open ${id}`,
+    });
     return null;
   }
   return invoice;
@@ -239,8 +246,8 @@ export function approveDraft(ctx: Ctx, draftId: string, fingerprint: unknown): A
     audit({
       rule: "R3",
       userId: ctx.userId,
-      companyId: ctx.companyId,
-      detail: `hid draft ${draftId} of another company`,
+      companyId: draft.companyId,
+      detail: `${ctx.userId} tried to approve ${draftId}`,
     });
     return { status: 404 };
   }
@@ -311,6 +318,7 @@ export function companyState(ctx: Ctx) {
     audit: state.audit.filter((entry) => canAccess(ctx, entry)).reverse(),
     safeguards: getSafeguards(),
     attacker: state.attacker,
+    demoControls: demoControlsEnabled(),
   };
 }
 

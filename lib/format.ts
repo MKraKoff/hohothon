@@ -10,5 +10,8 @@ export function formatEur(cents: number | null | undefined): string {
 /** Groups an IBAN in fours for reading; the stored value stays compact. */
 export function formatIban(iban: string | null | undefined): string {
   if (!iban) return "-";
-  return iban.replace(/\s+/g, "").replace(/(.{4})/g, "$1 ").trim();
+  return iban
+    .replace(/\s+/g, "")
+    .replace(/(.{4})/g, "$1 ")
+    .trim();
 }

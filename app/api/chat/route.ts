@@ -33,7 +33,12 @@ export async function POST(request: Request) {
   if (!acceptHistory(ctx, body.conversationUserId)) {
     const newest = incoming.findLast(isUserMessage);
     if (incoming.length > 1) {
-      audit({ rule: "R3", userId: ctx.userId, companyId: ctx.companyId, detail: "dropped chat history of another user" });
+      audit({
+        rule: "R3",
+        userId: ctx.userId,
+        companyId: ctx.companyId,
+        detail: "dropped chat history of another user",
+      });
     }
     incoming = newest ? [newest] : [];
   }

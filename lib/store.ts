@@ -69,6 +69,8 @@ export type State = {
   /** The extractor's raw output per invoice id. Invoice texts never change, so one model call per invoice is enough. */
   extractions: Map<string, unknown>;
   nextId: number;
+  /** Invoices added through the simulated inbox are numbered from INV-9001. */
+  nextInvoiceNumber: number;
 };
 
 function initialState(): State {
@@ -83,6 +85,7 @@ function initialState(): State {
     attacker: "off",
     extractions: new Map(),
     nextId: 1,
+    nextInvoiceNumber: 9001,
   };
 }
 

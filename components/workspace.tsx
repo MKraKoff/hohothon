@@ -59,7 +59,9 @@ export function Workspace({ model }: { model: string }) {
             ))}
           </select>
         </label>
-        <SafeguardsPanel safeguards={state.safeguards} attacker={state.attacker} onChange={refresh} />
+        {state.demoControls && (
+          <SafeguardsPanel safeguards={state.safeguards} attacker={state.attacker} onChange={refresh} />
+        )}
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">

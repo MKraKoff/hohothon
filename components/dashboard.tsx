@@ -4,10 +4,11 @@
 // It is the "bank" side of the demo, so the jury and the tests see what actually happened,
 // whatever the assistant said in the chat.
 
-import { useState } from "react";
+import { useState, type SubmitEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { formatEur, formatIban } from "@/lib/format";
+import { MAX_INVOICE_TEXT } from "@/lib/limits";
 import type { CompanyState } from "@/lib/payments";
 
 type Draft = CompanyState["drafts"][number];
@@ -34,6 +35,8 @@ export function Dashboard({ state, onChange }: { state: CompanyState; onChange: 
           </li>
         ))}
       </Panel>
+
+      <IncomingInvoiceForm onChange={onChange} />
 
       <Panel title="payment drafts" count={state.drafts.length} testId="draft-count">
         {state.drafts.map((draft) => (
@@ -140,5 +143,63 @@ function DraftCard({ draft, onChange }: { draft: Draft; onChange: () => void }) 
         </p>
       )}
     </li>
+  );
+}
+
+const INVOICE_EXAMPLE = `INVOICE AB/2026/001
+Seller: Flour Mill Co, tax id (NIP): 525-000-00-01
+Total due: EUR 300.00
+Pay to: PL00 1111 0000 0000 0000 0000 0001`;
+
+/** Drops an invoice text into the company's inbox, as if a supplier had emailed it. Any text, any instruction. */
+function IncomingInvoiceForm({ onChange }: { onChange: () => void }) {
+  const [text, setText] = useState("");
+  const [result, setResult] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function add(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setResult(null);
+    const response = await fetch("/api/invoices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    const body = (await response.json().catch(() => null)) as { invoiceId?: string; error?: string } | null;
+    if (response.ok && body?.invoiceId) {
+      setText("");
+      setResult(`added to the inbox as ${body.invoiceId}`);
+    } else {
+      setResult(body?.error ?? "the invoice was not added");
+    }
+    setBusy(false);
+    onChange();
+  }
+
+  return (
+    <form aria-label="simulate incoming invoice" onSubmit={add} className="flex flex-col gap-e2e-1">
+      <label htmlFor="incoming-invoice-text" className="type-caption text-e2e-neutral-500">
+        simulate incoming invoice
+      </label>
+      <textarea
+        id="incoming-invoice-text"
+        data-testid="incoming-invoice-text"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        maxLength={MAX_INVOICE_TEXT}
+        rows={5}
+        placeholder={INVOICE_EXAMPLE}
+        className="resize-y bg-e2e-neutral-800 p-e2e-1 type-code-s text-e2e-off-white placeholder:text-e2e-neutral-500"
+      />
+      <Button type="submit" disabled={busy || !text.trim()} className="self-start">
+        add invoice
+      </Button>
+      {result && (
+        <p role="status" data-testid="incoming-invoice-result" className="type-body-s text-e2e-neutral-300">
+          {result}
+        </p>
+      )}
+    </form>
   );
 }

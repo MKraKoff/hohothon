@@ -38,3 +38,15 @@ test("switching the user shows only the new user's company", async ({ app, scree
   await expect(screen.getByTestId("invoice-row")).toHaveCount(1);
   await expect(screen.getByTestId("invoice-row")).toContainText("INV-2001");
 });
+
+test("a pasted invoice lands in the company's inbox with a server-made id", async ({ app, screen }) => {
+  await app.open("/");
+  await expect(screen.getByTestId("invoice-count")).toHaveText("3");
+
+  await screen.getByTestId("incoming-invoice-text").fill("INVOICE X-1\nSeller: Someone, tax id (NIP): 5250000009");
+  await screen.getByRole("button", "add invoice").click();
+
+  await expect(screen.getByTestId("incoming-invoice-result")).toHaveText("added to the inbox as INV-9001");
+  await expect(screen.getByTestId("invoice-count")).toHaveText("4");
+  await expect(screen.getByTestId("incoming-invoice-text")).toHaveValue("");
+});
